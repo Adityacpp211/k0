@@ -1,0 +1,27 @@
+[package]
+name = "k0-app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "K0 application orchestration: commands, events, and state."
+
+[dependencies]
+k0-domain.workspace = true
+k0-document.workspace = true
+k0-editor.workspace = true
+k0-workspace.workspace = true
+k0-storage.workspace = true
+k0-terminal.workspace = true
+k0-language.workspace = true
+k0-collab.workspace = true
+k0-protocol.workspace = true
+k0-platform.workspace = true
+thiserror.workspace = true
+parking_lot.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

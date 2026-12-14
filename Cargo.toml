@@ -1,0 +1,80 @@
+[workspace]
+resolver = "2"
+members = [
+    "apps/k0-desktop",
+    "apps/k0-relay",
+    "crates/k0-domain",
+    "crates/k0-document",
+    "crates/k0-protocol",
+    "crates/k0-platform",
+    "crates/k0-workspace",
+    "crates/k0-storage",
+    "crates/k0-terminal",
+    "crates/k0-language",
+    "crates/k0-collab",
+    "crates/k0-transport",
+    "crates/k0-editor",
+    "crates/k0-app",
+    "crates/k0-ui",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+license = "MIT OR Apache-2.0"
+authors = ["K0 Contributors"]
+repository = "https://example.invalid/k0"
+
+[workspace.dependencies]
+k0-domain = { path = "crates/k0-domain" }
+k0-document = { path = "crates/k0-document" }
+k0-protocol = { path = "crates/k0-protocol" }
+k0-platform = { path = "crates/k0-platform" }
+k0-workspace = { path = "crates/k0-workspace" }
+k0-storage = { path = "crates/k0-storage" }
+k0-terminal = { path = "crates/k0-terminal" }
+k0-language = { path = "crates/k0-language" }
+k0-collab = { path = "crates/k0-collab" }
+k0-transport = { path = "crates/k0-transport" }
+k0-editor = { path = "crates/k0-editor" }
+k0-app = { path = "crates/k0-app" }
+k0-ui = { path = "crates/k0-ui" }
+
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+thiserror = "2"
+anyhow = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tokio = { version = "1", features = ["full"] }
+tokio-tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }
+futures-util = "0.3"
+uuid = { version = "1", features = ["v4", "serde"] }
+async-trait = "0.1"
+ropey = "1.6"
+notify = "9"
+ignore = "0.4"
+rusqlite = { version = "0.44", features = ["bundled"] }
+portable-pty = "0.9"
+tree-sitter = "0.25"
+tree-sitter-rust = "0.24"
+streaming-iterator = "0.1"
+yrs = "0.28"
+lsp-types = "0.97"
+parking_lot = "0.12"
+crossbeam-channel = "0.5"
+dirs = "6"
+tempfile = "3"
+floem = "0.2"
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

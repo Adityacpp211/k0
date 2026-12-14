@@ -1,0 +1,21 @@
+[package]
+name = "k0-workspace"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "K0 workspace tree, file operations, ignore rules, and watcher."
+
+[dependencies]
+k0-domain.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+parking_lot.workspace = true
+notify.workspace = true
+ignore.workspace = true
+tempfile.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

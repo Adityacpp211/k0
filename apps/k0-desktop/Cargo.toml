@@ -1,0 +1,22 @@
+[package]
+name = "k0-desktop"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "K0 native desktop application entry point."
+
+[[bin]]
+name = "k0"
+path = "src/main.rs"
+
+[dependencies]
+k0-domain.workspace = true
+k0-app.workspace = true
+k0-ui.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+tokio.workspace = true

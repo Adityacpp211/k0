@@ -1,0 +1,16 @@
+[package]
+name = "k0-protocol"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "K0 versioned network message schemas."
+
+[dependencies]
+k0-domain.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+uuid.workspace = true

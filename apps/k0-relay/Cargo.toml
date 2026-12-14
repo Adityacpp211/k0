@@ -1,0 +1,23 @@
+[package]
+name = "k0-relay"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "K0 optional remote relay service (post-MVP)."
+
+[[bin]]
+name = "k0-relay"
+path = "src/main.rs"
+
+[dependencies]
+k0-protocol.workspace = true
+serde_json.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+tokio.workspace = true
+tokio-tungstenite.workspace = true
+futures-util.workspace = true

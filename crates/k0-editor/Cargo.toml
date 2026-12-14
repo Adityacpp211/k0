@@ -1,0 +1,14 @@
+[package]
+name = "k0-editor"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "K0 editor behavior, viewport, and input-to-edit translation."
+
+[dependencies]
+k0-domain.workspace = true
+k0-document.workspace = true
+thiserror.workspace = true

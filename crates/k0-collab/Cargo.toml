@@ -1,0 +1,19 @@
+[package]
+name = "k0-collab"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "K0 Yrs-based shared text, awareness, and session state."
+
+[dependencies]
+k0-domain.workspace = true
+k0-document.workspace = true
+k0-protocol.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+parking_lot.workspace = true
+uuid.workspace = true
+yrs.workspace = true

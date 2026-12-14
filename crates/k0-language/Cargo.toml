@@ -1,0 +1,26 @@
+[package]
+name = "k0-language"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "K0 Tree-sitter syntax engine and LSP client process manager."
+
+[dependencies]
+k0-domain.workspace = true
+k0-document.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+parking_lot.workspace = true
+tokio.workspace = true
+tree-sitter.workspace = true
+tree-sitter-rust.workspace = true
+streaming-iterator.workspace = true
+lsp-types.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
