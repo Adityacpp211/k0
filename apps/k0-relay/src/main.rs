@@ -44,22 +44,30 @@ async fn main() -> anyhow::Result<()> {
     }
 }
 
+const HANDSHAKE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+const MAX_ROOMS: usize = 10_000;
+
 async fn serve(stream: TcpStream, peer: SocketAddr, rooms: Rooms) -> anyhow::Result<()> {
-    let websocket = tokio_tungstenite::accept_async(stream)
+    let websocket = tokio::time::timeout(HANDSHAKE_TIMEOUT, tokio_tungstenite::accept_async(stream))
         .await
+        .map_err(|_| anyhow::anyhow!("websocket handshake timed out"))?
         .context("completing websocket handshake")?;
     let (sink, mut source) = websocket.split();
 
-    let first = loop {
-        match source.next().await {
-            Some(Ok(Message::Binary(bytes))) => break bytes.to_vec(),
-            Some(Ok(Message::Text(text))) => break text.as_bytes().to_vec(),
-            Some(Ok(Message::Ping(_) | Message::Pong(_))) => continue,
-            Some(Ok(Message::Close(_))) | None => return Ok(()),
-            Some(Ok(Message::Frame(_))) => continue,
-            Some(Err(error)) => return Err(error.into()),
+    let first = tokio::time::timeout(HANDSHAKE_TIMEOUT, async {
+        loop {
+            match source.next().await {
+                Some(Ok(Message::Binary(bytes))) => break Ok::<Vec<u8>, anyhow::Error>(bytes.to_vec()),
+                Some(Ok(Message::Text(text))) => break Ok(text.as_bytes().to_vec()),
+                Some(Ok(Message::Ping(_) | Message::Pong(_))) => continue,
+                Some(Ok(Message::Close(_))) | None => break Err(anyhow::anyhow!("closed")),
+                Some(Ok(Message::Frame(_))) => continue,
+                Some(Err(error)) => break Err(error.into()),
+            }
         }
-    };
+    })
+    .await
+    .map_err(|_| anyhow::anyhow!("first relay frame timed out"))??;
 
     if first.len() > MAX_MESSAGE_BYTES {
         anyhow::bail!("first frame exceeds the maximum message size");
@@ -70,7 +78,10 @@ async fn serve(stream: TcpStream, peer: SocketAddr, rooms: Rooms) -> anyhow::Res
         .validate()
         .context("validating first relay envelope")?;
     let session = envelope.session_id.as_uuid().to_string();
-    tracing::debug!(%peer, %session, "relay participant joined");
+    // Bind this connection to the sender identity declared in its first frame.
+    // Later frames claiming another sender_id are rejected to prevent spoofing.
+    let sender_id = envelope.sender_id;
+    tracing::debug!(%peer, %session, %sender_id, "relay participant joined");
 
     let (sender, mut receiver) = {
         let mut rooms = rooms.lock().await;
@@ -80,10 +91,12 @@ async fn serve(stream: TcpStream, peer: SocketAddr, rooms: Rooms) -> anyhow::Res
                 (sender.clone(), receiver)
             }
             None => {
+                if rooms.len() >= MAX_ROOMS {
+                    anyhow::bail!("relay is at capacity");
+                }
                 let (sender, receiver) = broadcast::channel(256);
                 rooms.insert(session.clone(), sender.clone());
-                let _ = receiver;
-                (sender, sender.subscribe())
+                (sender, receiver)
             }
         }
     };
@@ -121,20 +134,27 @@ async fn serve(stream: TcpStream, peer: SocketAddr, rooms: Rooms) -> anyhow::Res
         if bytes.len() > MAX_MESSAGE_BYTES {
             continue;
         }
-        match Envelope::decode(&bytes).and_then(|envelope| {
-            envelope.validate()?;
-            Ok(envelope)
-        }) {
-            Ok(parsed) if parsed.session_id.as_uuid().to_string() == session => {
+        match Envelope::decode(&bytes) {
+            Ok(parsed)
+                if parsed.session_id.as_uuid().to_string() == session
+                    && parsed.sender_id == sender_id =>
+            {
                 let _ = sender.send((connection_id, bytes));
             }
-            Ok(_) => tracing::debug!(%peer, "relay dropped cross-session frame"),
+            Ok(parsed) if parsed.session_id.as_uuid().to_string() != session => {
+                tracing::debug!(%peer, "relay dropped cross-session frame");
+            }
+            Ok(_) => tracing::debug!(%peer, "relay dropped spoofed-sender frame"),
             Err(error) => tracing::debug!(%error, %peer, "relay dropped invalid frame"),
         }
     }
 
     tracing::debug!(%peer, %session, "relay participant left");
     drop(sender);
+    // Stop the forwarder first so its broadcast receiver is released before we
+    // decide whether the room is now empty.
+    forward.abort();
+    let _ = forward.await;
     let empty = {
         let mut rooms = rooms.lock().await;
         match rooms.get(&session) {
@@ -149,7 +169,6 @@ async fn serve(stream: TcpStream, peer: SocketAddr, rooms: Rooms) -> anyhow::Res
     if empty {
         tracing::debug!(%session, "relay session closed");
     }
-    forward.abort();
     Ok(())
 }
 

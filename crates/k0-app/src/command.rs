@@ -55,6 +55,9 @@ pub enum AppCommand {
         document: DocumentId,
         update: Vec<u8>,
     },
-    ApplyAwareness(AwarenessUpdate),
+    ApplyAwareness {
+        from: ParticipantId,
+        update: AwarenessUpdate,
+    },
     Shutdown,
 }

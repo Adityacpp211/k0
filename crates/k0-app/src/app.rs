@@ -239,7 +239,9 @@ impl App {
                 document,
                 update,
             } => self.apply_remote_update(from, document, &update),
-            AppCommand::ApplyAwareness(update) => self.apply_awareness(update),
+            AppCommand::ApplyAwareness { from, update } => {
+                self.apply_awareness(from, update)
+            }
             AppCommand::Shutdown => Ok(self.shutdown()),
         }
     }
@@ -755,10 +757,11 @@ impl App {
 
     pub fn apply_awareness(
         &mut self,
+        from: ParticipantId,
         update: AwarenessUpdate,
     ) -> Result<Vec<AppEvent>, AppError> {
         let session = self.session.as_ref().ok_or(AppError::NoSession)?;
-        session.apply_awareness(update)?;
+        session.apply_awareness(from, update)?;
         Ok(vec![AppEvent::PresenceUpdated {
             participants: session.presence().snapshot(),
         }])

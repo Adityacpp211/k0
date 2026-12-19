@@ -217,18 +217,29 @@ impl Workspace {
     }
 
     fn ensure_no_escape(&self, uri: &FileUri) -> Result<(), WorkspaceError> {
-        let path = uri.as_path();
-        if path.exists() {
-            let canonical = std::fs::canonicalize(path)?;
-            if !canonical.starts_with(self.root.as_path()) {
-                return Err(WorkspaceError::OutsideRoot(uri.to_string()));
-            }
-        } else if let Some(parent) = path.parent() {
-            if parent.exists() {
-                let canonical = std::fs::canonicalize(parent)?;
-                if !canonical.starts_with(self.root.as_path()) {
-                    return Err(WorkspaceError::OutsideRoot(uri.to_string()));
+        let root = self.root.as_path();
+        // Walk up to the deepest existing ancestor (including dangling
+        // symlinks, detected via symlink_metadata) and verify that its
+        // symlink-resolved location is still inside the workspace root. This
+        // catches symlinked intermediate directories even when the leaf or its
+        // immediate parent does not exist yet.
+        let mut probe = uri.as_path().to_path_buf();
+        loop {
+            match std::fs::symlink_metadata(&probe) {
+                Ok(_) => {
+                    let canonical = std::fs::canonicalize(&probe)?;
+                    if !canonical.starts_with(root) {
+                        return Err(WorkspaceError::OutsideRoot(uri.to_string()));
+                    }
+                    break;
                 }
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                    match probe.parent() {
+                        Some(parent) if parent != probe => probe = parent.to_path_buf(),
+                        _ => break,
+                    }
+                }
+                Err(error) => return Err(error.into()),
             }
         }
         Ok(())
@@ -249,6 +260,7 @@ impl Workspace {
     /// Read a file as UTF-8 text.
     pub fn read_to_string(&self, uri: &FileUri) -> Result<String, WorkspaceError> {
         self.ensure_within(uri)?;
+        self.ensure_no_escape(uri)?;
         Ok(std::fs::read_to_string(uri.as_path())?)
     }
 
@@ -419,5 +431,22 @@ mod tests {
         registry.mark("/tmp/x");
         assert!(registry.recently_written(Path::new("/tmp/x"), Duration::from_secs(1)));
         assert!(!registry.recently_written(Path::new("/tmp/y"), Duration::from_secs(1)));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rejects_symlinked_intermediate_directory_escape() {
+        use std::os::unix::fs::symlink;
+
+        let outside = tempfile::tempdir().unwrap();
+        let (_dir, ws) = temp_ws();
+        symlink(outside.path(), ws.root().as_path().join("escape")).unwrap();
+
+        assert!(ws.resolve_checked("escape/new/deep/file.txt").is_err());
+        assert!(ws.create_file("escape/new/deep/file.txt", "x").is_err());
+        assert!(ws.delete("escape").is_err());
+        let link = FileUri::new(ws.root().as_path().join("escape")).unwrap();
+        assert!(ws.read_to_string(&link).is_err());
+        assert!(!outside.path().join("new").exists());
     }
 }

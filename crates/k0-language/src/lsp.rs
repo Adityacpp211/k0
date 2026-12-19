@@ -343,17 +343,37 @@ fn spawn_writer(mut stdin: ChildStdin, mut receiver: mpsc::UnboundedReceiver<Val
     });
 }
 
-fn spawn_stderr_drain(stderr: ChildStderr) {
+const MAX_STDERR_LINE_BYTES: usize = 4096;
+
+fn spawn_stderr_drain(mut stderr: ChildStderr) {
     tokio::spawn(async move {
-        let mut reader = BufReader::new(stderr);
-        let mut line = String::new();
+        let mut buffer = [0u8; 4096];
+        let mut line: Vec<u8> = Vec::new();
+        let emit = |line: &mut Vec<u8>| {
+            if !line.is_empty() {
+                tracing::debug!(
+                    target: "k0_language::lsp",
+                    "{}",
+                    String::from_utf8_lossy(line).trim_end()
+                );
+                line.clear();
+            }
+        };
         loop {
-            line.clear();
-            match reader.read_line(&mut line).await {
+            match stderr.read(&mut buffer).await {
                 Ok(0) | Err(_) => break,
-                Ok(_) => tracing::debug!(target: "k0_language::lsp", "{}", line.trim_end()),
+                Ok(n) => {
+                    for &byte in &buffer[..n] {
+                        if byte == b'\n' {
+                            emit(&mut line);
+                        } else if line.len() < MAX_STDERR_LINE_BYTES {
+                            line.push(byte);
+                        }
+                    }
+                }
             }
         }
+        emit(&mut line);
     });
 }
 
@@ -433,15 +453,51 @@ fn handle_message(
     }
 }
 
+const MAX_HEADER_LINE_BYTES: usize = 4096;
+const MAX_HEADER_COUNT: usize = 64;
+const MAX_MESSAGE_BYTES: usize = 32 * 1024 * 1024;
+
+async fn read_limited_line<R: AsyncBufRead + Unpin>(
+    reader: &mut R,
+    max: usize,
+) -> Result<Option<Vec<u8>>, LspError> {
+    let mut out = Vec::new();
+    loop {
+        let available = reader.fill_buf().await?;
+        if available.is_empty() {
+            return if out.is_empty() { Ok(None) } else { Ok(Some(out)) };
+        }
+        if let Some(pos) = available.iter().position(|&b| b == b'\n') {
+            if out.len() + pos + 1 > max {
+                return Err(LspError::Protocol("LSP header line too long".into()));
+            }
+            out.extend_from_slice(&available[..=pos]);
+            reader.consume(pos + 1);
+            return Ok(Some(out));
+        }
+        if out.len() + available.len() > max {
+            return Err(LspError::Protocol("LSP header line too long".into()));
+        }
+        let len = available.len();
+        out.extend_from_slice(available);
+        reader.consume(len);
+    }
+}
+
 async fn read_message<R: AsyncBufRead + Unpin>(
     reader: &mut R,
 ) -> Result<Option<Value>, LspError> {
     let mut content_length = None;
+    let mut header_count = 0usize;
     loop {
-        let mut line = String::new();
-        let read = reader.read_line(&mut line).await?;
-        if read == 0 {
+        let Some(raw) = read_limited_line(reader, MAX_HEADER_LINE_BYTES).await? else {
             return Ok(None);
+        };
+        let line = String::from_utf8(raw)
+            .map_err(|_| LspError::Protocol("LSP header is not utf-8".into()))?;
+        header_count += 1;
+        if header_count > MAX_HEADER_COUNT {
+            return Err(LspError::Protocol("too many LSP headers".into()));
         }
         let trimmed = line.trim_end_matches(['\r', '\n']);
         if trimmed.is_empty() {
@@ -449,7 +505,16 @@ async fn read_message<R: AsyncBufRead + Unpin>(
         }
         if let Some((name, value)) = trimmed.split_once(':') {
             if name.eq_ignore_ascii_case("Content-Length") {
-                content_length = value.trim().parse::<usize>().ok();
+                let parsed = value
+                    .trim()
+                    .parse::<usize>()
+                    .map_err(|_| LspError::Protocol("invalid Content-Length".into()))?;
+                if parsed > MAX_MESSAGE_BYTES {
+                    return Err(LspError::Protocol(format!(
+                        "LSP message exceeds maximum size ({parsed} > {MAX_MESSAGE_BYTES})"
+                    )));
+                }
+                content_length = Some(parsed);
             }
         }
     }

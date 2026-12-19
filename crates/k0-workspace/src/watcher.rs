@@ -165,7 +165,8 @@ fn absorb(
         }
     }
     let path = match std::fs::canonicalize(&path) {
-        Ok(canonical) => canonical,
+        Ok(canonical) if canonical.starts_with(root.as_path()) => canonical,
+        Ok(_) => return,
         Err(_) => path,
     };
     if writes.recently_written(&path, Duration::from_millis(750)) {

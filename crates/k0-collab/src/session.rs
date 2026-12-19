@@ -61,7 +61,7 @@ impl SessionState {
     }
 
     /// Add a participant without a permission check (used at session creation).
-    pub fn insert(&self, participant: ParticipantInfo) {
+    fn insert(&self, participant: ParticipantInfo) {
         self.participants
             .lock()
             .insert(participant.id, participant);
@@ -259,9 +259,20 @@ impl CollaborationSession {
         })
     }
 
-    /// Record a remote awareness update (participant must be admitted).
-    pub fn apply_awareness(&self, update: AwarenessUpdate) -> Result<(), CollabError> {
-        if !self.session.contains(update.participant_id) {
+    /// Record a remote awareness update on behalf of the authenticated `from`
+    /// participant. The sender must be admitted and may only publish awareness
+    /// for their own participant id.
+    pub fn apply_awareness(
+        &self,
+        from: ParticipantId,
+        update: AwarenessUpdate,
+    ) -> Result<(), CollabError> {
+        if update.participant_id != from {
+            return Err(CollabError::PermissionDenied(
+                "may not publish awareness for another participant".to_owned(),
+            ));
+        }
+        if !self.session.contains(from) {
             return Err(CollabError::UnknownParticipant);
         }
         self.presence.upsert(update);
@@ -349,7 +360,7 @@ mod tests {
             active: true,
         };
         assert!(matches!(
-            session.apply_awareness(update),
+            session.apply_awareness(stranger.id, update),
             Err(CollabError::UnknownParticipant)
         ));
     }
