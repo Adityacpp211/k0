@@ -164,24 +164,32 @@ mod tests {
         assert!(FileUri::new("relative/path").is_err());
     }
 
+    fn test_root() -> FileUri {
+        FileUri::new(std::env::temp_dir().join("k0-uri-test-root")).unwrap()
+    }
+
     #[test]
     fn relative_to_root() {
-        let root = FileUri::new("/work/project").unwrap();
-        let file = FileUri::new("/work/project/src/main.rs").unwrap();
-        assert_eq!(file.relative_to(&root).unwrap(), PathBuf::from("src/main.rs"));
+        let root = test_root();
+        let file = FileUri::new(root.as_path().join("src").join("main.rs")).unwrap();
+        assert_eq!(
+            file.relative_to(&root).unwrap(),
+            PathBuf::from("src").join("main.rs")
+        );
         assert!(file.is_within(&root));
     }
 
     #[test]
     fn rejects_escape_via_dotdot() {
-        let root = FileUri::new("/work/project").unwrap();
+        let root = test_root();
         let escaped = FileUri::resolve_within(&root, "../../etc/passwd");
         assert!(escaped.is_err());
     }
 
     #[test]
     fn rejects_absolute_remote_path() {
-        let root = FileUri::new("/work/project").unwrap();
-        assert!(FileUri::resolve_within(&root, "/etc/passwd").is_err());
+        let root = test_root();
+        let absolute = root.as_path().join("outside.txt");
+        assert!(FileUri::resolve_within(&root, absolute).is_err());
     }
 }
